@@ -5,6 +5,7 @@ import inspect
 import argparse
 import json
 import random
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -86,8 +87,8 @@ def train_sklearn(
     vectorizer = TfidfVectorizer(ngram_range=(1, 2), min_df=1)
     Xtr = vectorizer.fit_transform(X_train)
     base_clf = LogisticRegression(max_iter=1000, class_weight="balanced", random_state=seed)
-    class_counts = {label: y_train.count(label) for label in set(y_train)}
-    min_class_count = min(class_counts.values()) if class_counts else 0
+    class_counts = Counter(y_train)
+    min_class_count = min(class_counts.values(), default=0)
     calibrated = min_class_count >= 3 and len(class_counts) > 1
     if calibrated:
         clf = CalibratedClassifierCV(
