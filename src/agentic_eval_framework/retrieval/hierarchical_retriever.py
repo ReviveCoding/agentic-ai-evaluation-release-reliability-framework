@@ -39,7 +39,9 @@ class HierarchicalBM25Retriever:
         self.global_retriever = BM25Retriever(self.docs)
         self.service_retriever = BM25Retriever(self.service_docs) if self.service_docs else None
         self.docs_by_service: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        self.docs_by_tool: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for doc in self.docs:
+            self.docs_by_tool[doc_tool_label(doc)].append(doc)
             self.docs_by_service[str(doc.get("service", ""))].append(doc)
         self.reranker = LightweightIntentReranker.load(self.reranker_path)
 
@@ -50,10 +52,12 @@ class HierarchicalBM25Retriever:
         current_query: str,
         tool_name: str | None,
     ) -> list[dict[str, Any]]:
-        recency_results = self.global_retriever.search(query, top_k=min(len(self.docs), self.candidate_top_k))
-        current_results = self.global_retriever.search(
-            current_query or query,
-            top_k=min(len(self.docs), self.candidate_top_k),
+        effective_query = current_query or query
+        top_k = min(len(self.docs), self.candidate_top_k)
+        recency_results = self.global_retriever.search(query, top_k=top_k)
+        current_results = (
+            recency_results if effective_query == query
+            else self.global_retriever.search(effective_query, top_k=top_k)
         )
         recency_rank = {str(item.get("doc_id")): int(item["rank"]) for item in recency_results}
         current_rank = {str(item.get("doc_id")): int(item["rank"]) for item in current_results}
@@ -80,13 +84,16 @@ class HierarchicalBM25Retriever:
             inferred_tool is None or inferred_tool == tool_name
         )
         if tool_filter_active:
-            for doc in self.docs:
-                if doc_tool_label(doc) == tool_name:
-                    candidate_docs[str(doc.get("doc_id"))] = doc
+            for doc in self.docs_by_tool.get(str(tool_name), []):
+                candidate_docs[str(doc.get("doc_id"))] = doc
 
         local_docs = list(candidate_docs.values())
-        recency_local = BM25Retriever(local_docs).search(query, top_k=len(local_docs))
-        current_local = BM25Retriever(local_docs).search(current_query or query, top_k=len(local_docs))
+        local_retriever = BM25Retriever(local_docs)
+        recency_local = local_retriever.search(query, top_k=len(local_docs))
+        current_local = (
+            recency_local if effective_query == query
+            else local_retriever.search(effective_query, top_k=len(local_docs))
+        )
         local_rank = {str(item.get("doc_id")): int(item["rank"]) for item in recency_local}
         current_local_rank = {str(item.get("doc_id")): int(item["rank"]) for item in current_local}
         lexical_score = {str(item.get("doc_id")): float(item.get("score", 0.0)) for item in current_local}
