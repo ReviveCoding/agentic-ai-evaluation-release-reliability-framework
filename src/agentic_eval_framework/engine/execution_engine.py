@@ -460,7 +460,10 @@ class AgenticExecutionEngine:
         policy_routes: list[str] | None = None,
         confidence_applicable: list[bool] | None = None,
     ) -> list[dict[str, Any]]:
-        sem = asyncio.Semaphore(concurrency)
+        if concurrency <= 0:
+            raise ValueError("concurrency must be positive")
+        if predicted_first_tools is None and not scenarios:
+            predicted_first_tools = []
         if predicted_first_tools is None:
             model_rows = [scenario_to_model_row(scenario) for scenario in scenarios]
             predicted_first_tools, predicted_confidences = self.policy.predict_with_confidence(model_rows)
@@ -479,21 +482,25 @@ class AgenticExecutionEngine:
         if len(confidence_applicable) != len(scenarios):
             raise ValueError("confidence_applicable length must match scenarios length")
 
-        async def _run(
-            scenario: dict[str, Any], predicted_first: str, confidence: float, route: str, applicable: bool
-        ) -> dict[str, Any]:
-            async with sem:
-                return await self.run_scenario(
-                    scenario, predicted_first=predicted_first, variant=variant,
-                    policy_confidence=confidence, policy_route=route, confidence_applicable=applicable,
+        pending = iter(enumerate(scenarios))
+        results: list[dict[str, Any]] = [{}] * len(scenarios)
+
+        async def worker() -> None:
+            for index, scenario in pending:
+                results[index] = await self.run_scenario(
+                    scenario, predicted_first=predicted_first_tools[index], variant=variant,
+                    policy_confidence=predicted_confidences[index], policy_route=policy_routes[index],
+                    confidence_applicable=confidence_applicable[index],
                 )
 
-        return await asyncio.gather(*[
-            _run(scenario, predicted, confidence, route, applicable)
-            for scenario, predicted, confidence, route, applicable in zip(
-                scenarios, predicted_first_tools, predicted_confidences, policy_routes, confidence_applicable, strict=True
-            )
-        ])
+        workers = [asyncio.create_task(worker()) for _ in range(min(concurrency, len(scenarios)))]
+        try:
+            await asyncio.gather(*workers)
+        finally:
+            for task in workers:
+                task.cancel()
+            await asyncio.gather(*workers, return_exceptions=True)
+        return results
 
 
 def run_evaluation(
