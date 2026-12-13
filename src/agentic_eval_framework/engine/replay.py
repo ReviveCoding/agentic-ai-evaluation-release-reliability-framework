@@ -54,9 +54,11 @@ def _step_signature(run: dict[str, Any]) -> list[dict[str, Any]]:
         execution = step.get("execution", {}) or {}
         signature.append(
             {
-                "tool_name": step.get("tool_name"),
+                "tool_name": step.get("predicted_tool", step.get("tool_name")),
                 "execution_status": execution.get("status"),
-                "final_error": execution.get("final_error"),
+                "final_error": execution.get("final_execution_error", execution.get("final_error")),
+                "source_tool": observation.get("source_tool"),
+                "corruption_injected": observation.get("corruption_injected"),
                 "retry_count": execution.get("retry_count"),
                 "recovered_after_retry": execution.get("recovered_after_retry"),
                 "evidence_id": observation.get("evidence_id"),
@@ -129,6 +131,7 @@ async def _reexecute_runs(
             variant = str(original.get("variant", "learned"))
             can_repredict = (
                 variant in {"learned", "api"}
+                and original.get("confidence_applicable", True)
                 and original.get("model_fingerprint") == engine.policy.model_fingerprint
             )
             predicted_tools = original.get("predicted_tools") or []
@@ -137,6 +140,9 @@ async def _reexecute_runs(
                 scenario,
                 predicted_first=predicted_first,
                 variant=variant,
+                policy_route=original.get("policy_route"),
+                policy_confidence=None if can_repredict else original.get("scores", {}).get("model_confidence"),
+                confidence_applicable=original.get("confidence_applicable"),
             )
             rerun["replay_mode"] = "full_policy_reexecution" if can_repredict else "execution_only"
             replayed.append(rerun)

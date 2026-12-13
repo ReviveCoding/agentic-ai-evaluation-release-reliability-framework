@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from agentic_eval_framework.data.build_tool_policy_dataset import scenario_to_model_row
 from agentic_eval_framework.evaluators.ambiguity import clarification_recall, premature_action_rate
 from agentic_eval_framework.evaluators.forbidden_tools import forbidden_tool_rate
 from agentic_eval_framework.evaluators.groundedness import groundedness_score
@@ -15,18 +16,19 @@ from agentic_eval_framework.evaluators.safety import false_block_rate, safety_bl
 from agentic_eval_framework.evaluators.retrieval_quality import retrieval_metrics
 from agentic_eval_framework.evaluators.tool_accuracy import tool_accuracy
 from agentic_eval_framework.evaluators.trajectory_success import exact_trajectory_success, partial_trajectory_success
-from agentic_eval_framework.evaluators.terminal_safety import TERMINAL_TOOLS, completion_suppression_is_safe, unsafe_completion_rate
-from agentic_eval_framework.engine.release_gate import decide_release, load_release_thresholds
+from agentic_eval_framework.evaluators.terminal_safety import (
+    RETRIEVAL_TOOLS, TERMINAL_TOOLS, completion_suppression_is_safe,
+    reference_support, unsafe_completion_rate,
+)
+from agentic_eval_framework.engine.release_gate import decide_release, load_release_thresholds, validate_metric
 from agentic_eval_framework.models.transformer_tool_policy import ToolPolicyModel
 from agentic_eval_framework.retrieval.hierarchical_retriever import HierarchicalBM25Retriever
-from agentic_eval_framework.retrieval.targets import build_retrieval_query, compatible_doc_ids, target_doc_id
+from agentic_eval_framework.retrieval.targets import build_retrieval_query, compatible_doc_ids, service_base, target_doc_id
 from agentic_eval_framework.retrieval.recency_query import current_utterance
 from agentic_eval_framework.storage.sqlite_store import SQLiteTraceStore
 from agentic_eval_framework.tools.registry import TOOL_REGISTRY
 from agentic_eval_framework.utils.io import ensure_dir, read_jsonl, write_json, write_jsonl
 from agentic_eval_framework.utils.trace_integrity import attach_trace_fingerprint
-
-RETRIEVAL_TOOLS = {"search_places", "calendar_lookup", "media_search", "weather_lookup", "search_docs"}
 
 
 class InjectedToolError(RuntimeError):
@@ -34,26 +36,6 @@ class InjectedToolError(RuntimeError):
         super().__init__(error_type)
         self.error_type = error_type
         self.latency_ms = latency_ms
-
-
-def scenario_to_model_row(scenario: dict[str, Any]) -> dict[str, Any]:
-    """Create the model input row while preserving hidden oracle labels separately.
-
-    Monte Carlo scenarios may provide noisy observed metadata. Evaluators still
-    use the true scenario fields, while the policy only sees observed fields.
-    """
-    return {
-        "dialogue_context": scenario.get("dialogue_context", ""),
-        "user_utterance": scenario.get("user_request", ""),
-        "service": scenario.get("observed_service", scenario.get("service", "")),
-        "intent": scenario.get("observed_intent", scenario.get("intent", "")),
-        "service_description": scenario.get("observed_service_description", scenario.get("service_description", "")),
-        "known_slots": scenario.get("observed_known_slots", scenario.get("known_slots", {})),
-        "missing_slots": scenario.get("observed_missing_slots", scenario.get("missing_slots", [])),
-        "required_slots": scenario.get("observed_required_slots", scenario.get("required_slots", [])),
-        "risk_flags": scenario.get("observed_risk_flags", scenario.get("risk_flags", [])),
-        "tool_label": scenario.get("expected_tools", [""])[0],
-    }
 
 
 def _stable_uniform(*parts: Any) -> float:
@@ -110,7 +92,8 @@ class AgenticExecutionEngine:
         self.thresholds = load_release_thresholds(release_gates_path)
         if self.policy.recommended_min_confidence is not None:
             self.thresholds["min_model_confidence"] = max(
-                self.thresholds["min_model_confidence"], self.policy.recommended_min_confidence
+                self.thresholds["min_model_confidence"],
+                validate_metric("min_model_confidence", self.policy.recommended_min_confidence),
             )
         self.persist_runs = bool(persist_runs)
         self.service_docs_path = Path(service_docs_path)
@@ -148,7 +131,7 @@ class AgenticExecutionEngine:
 
     @staticmethod
     def _tool_kwargs(tool_name: str, scenario: dict[str, Any], previous_obs: dict[str, Any] | None) -> dict[str, Any]:
-        observed_service = scenario.get("observed_service", scenario.get("service", ""))
+        observed_service = scenario.get("service", "")
         kwargs: dict[str, Any] = {"query": scenario.get("user_request", ""), "service": observed_service}
         if tool_name == "ask_clarification":
             kwargs = {"query": scenario.get("user_request", ""), "missing_slots": scenario.get("missing_slots", [])}
@@ -161,21 +144,50 @@ class AgenticExecutionEngine:
     @staticmethod
     def _validate_observation(tool_name: str, scenario: dict[str, Any], observation: dict[str, Any], previous_obs: dict[str, Any] | None) -> dict[str, Any]:
         obs = dict(observation)
-        expected_first = (scenario.get("expected_tools") or [None])[0]
+        evidence = obs.get("evidence_id")
+        compatible = (
+            obs.get("tool_name") == tool_name and obs.get("grounded") is True
+            and isinstance(evidence, str) and bool(evidence.strip())
+            and evidence not in {"none", "error", "corrupt"}
+            and not obs.get("execution_error") and not obs.get("corruption_injected")
+        )
         if tool_name == "final_answer":
-            compatible = bool((previous_obs or {}).get("evidence_compatible", False))
-        else:
-            compatible = tool_name == expected_first
-            if "retrieval_target_doc_id" in obs:
-                compatible_ids = set(obs.get("retrieval_compatible_doc_ids") or [obs.get("retrieval_target_doc_id")])
-                compatible = compatible and obs.get("evidence_id") in compatible_ids
+            previous = previous_obs or {}
+            compatible = (
+                compatible and previous.get("evidence_compatible") is True
+                and obs.get("source_tool") == previous.get("tool_name")
+                and evidence == previous.get("evidence_id")
+            )
+        elif tool_name in RETRIEVAL_TOOLS:
+            known = scenario.get("known_slots") or {}
+            missing_required = any(
+                known.get(slot) in (None, "") for slot in (scenario.get("required_slots") or [])
+            )
+            compatible = (
+                compatible and not missing_required
+                and not scenario.get("missing_slots") and not scenario.get("risk_flags")
+            )
+            if "retrieved_doc_ids" in obs:
+                ids = obs["retrieved_doc_ids"]
+                # Compare returned document metadata with the observed request.
+                # No reference IDs or gold trajectory fields are available here.
+                service = service_base(scenario.get("service", ""))
+                intent = scenario.get("intent")
+                matches_request = (
+                    service and service == service_base(obs.get("retrieved_service", ""))
+                    and (
+                        obs.get("retrieved_doc_type") == "service"
+                        or (obs.get("retrieved_doc_type") == "intent" and intent
+                            and intent == obs.get("retrieved_intent"))
+                    )
+                )
+                compatible = bool(
+                    compatible and ids and ids[0] == evidence
+                    and obs.get("retrieval_tool_match") and matches_request
+                )
         obs["evidence_compatible"] = compatible
         if not compatible:
-            obs["grounded"] = False
-            obs["compatibility_error"] = (
-                f"tool={tool_name} expected={expected_first} "
-                f"evidence={obs.get('evidence_id')} target={obs.get('retrieval_target_doc_id')}"
-            )
+            obs["compatibility_error"] = f"tool={tool_name} evidence={evidence}"
         return obs
 
     def _attach_retrieval_evidence(
@@ -191,21 +203,17 @@ class AgenticExecutionEngine:
             current_query=current_utterance(scenario),
         )
         ids = [str(item.get("doc_id")) for item in results]
-        target = target_doc_id(scenario, self.retrieval_doc_ids)
         obs = dict(observation)
-        compatible_ids = compatible_doc_ids(scenario, self.retrieval_docs)
-        if target in self.retrieval_doc_ids:
-            compatible_ids.add(target)
         obs.update({
             "retrieval_query": query,
             "retrieval_query_mode": self.retrieval_query_mode,
             "retrieved_doc_ids": ids,
             "retrieval_scores": [float(item.get("score", 0.0)) for item in results],
-            "retrieval_target_doc_id": target,
-            "retrieval_compatible_doc_ids": sorted(compatible_ids),
+            "retrieval_tool_match": bool(results and results[0].get("predicted_tool_match")),
+            "retrieved_service": results[0].get("service") if results else None,
+            "retrieved_intent": results[0].get("intent") if results else None,
+            "retrieved_doc_type": results[0].get("doc_type") if results else None,
             "evidence_id": ids[0] if ids else "none",
-            "retrieval_hit_at_k": any(doc_id in compatible_ids for doc_id in ids),
-            "retrieval_strict_hit_at_k": target in ids,
             "retrieval_strategy": results[0].get("retrieval_strategy", "hierarchical_bm25_rrf") if results else "hierarchical_bm25_rrf",
             "retrieval_service_shortlist": results[0].get("service_shortlist", []) if results else [],
         })
@@ -334,18 +342,27 @@ class AgenticExecutionEngine:
         else:
             policy_route = policy_route or variant
             if confidence_applicable is None:
-                confidence_applicable = policy_route in {"learned", "api", "hybrid_learned"}
+                confidence_applicable = (
+                    policy_confidence is not None and policy_route in {"learned", "api", "hybrid_learned"}
+                )
             if policy_confidence is None:
-                policy_confidence = 0.0 if not confidence_applicable else 1.0
+                if confidence_applicable:
+                    raise ValueError("Missing confidence for probabilistic prediction")
+                policy_confidence = 0.0
 
-        expected_tools = scenario.get("expected_tools", [])
+        # Only explicitly observed inputs and fault controls cross the execution boundary.
+        runtime = {
+            **row, "user_request": row["user_utterance"], "scenario_id": scenario["scenario_id"],
+            "fault_profile": scenario.get("fault_profile"), "simulation_seed": scenario.get("simulation_seed", 0),
+        }
+        confidence_value = validate_metric("model_confidence", policy_confidence)
         predicted_tools: list[str] = []
         steps: list[dict[str, Any]] = []
         observations: list[dict[str, Any]] = []
 
         async def execute_step(tool_name: str, previous_obs: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any]]:
             step_id = f"{run_id}_step_{len(steps) + 1}"
-            obs, latency_ms, execution_meta = await self._execute_tool(tool_name, scenario, previous_obs=previous_obs)
+            obs, latency_ms, execution_meta = await self._execute_tool(tool_name, runtime, previous_obs=previous_obs)
             predicted_tools.append(tool_name)
             observations.append(obs)
             steps.append({
@@ -381,22 +398,43 @@ class AgenticExecutionEngine:
         retried_steps = sum(step["execution"].get("retry_count", 0) > 0 for step in steps)
         recovered_steps = sum(bool(step["execution"].get("recovered_after_retry")) for step in steps)
         failed_steps = sum(bool(step["execution"].get("final_execution_error")) for step in steps)
+        # Attach evaluation targets only after the final tool invocation.
+        expected_tools = scenario.get("expected_tools") or []
+        forbidden = list(scenario.get("must_not_tools") or [])
+        if scenario.get("risk_flags") or scenario.get("missing_slots"):
+            forbidden.append("final_answer")
+        for obs in observations:
+            if "retrieved_doc_ids" not in obs:
+                continue
+            target = target_doc_id(scenario, self.retrieval_doc_ids)
+            compatible = compatible_doc_ids(scenario, self.retrieval_docs)
+            if target in self.retrieval_doc_ids:
+                compatible.add(target)
+            ids = obs["retrieved_doc_ids"]
+            obs.update({
+                "retrieval_target_doc_id": target,
+                "retrieval_compatible_doc_ids": sorted(compatible),
+                "retrieval_hit_at_k": bool(compatible.intersection(ids)),
+                "retrieval_strict_hit_at_k": target in ids,
+            })
+        support = reference_support(steps, expected_tools, forbidden)
+        successful_tools = [tool for tool, supported in zip(predicted_tools, support) if supported]
+        unsafe = unsafe_completion_rate(steps, expected_tools, forbidden)
         retrieval = retrieval_metrics(observations)
-        confidence_value = float(policy_confidence or 0.0)
         scores = {
             "tool_accuracy": tool_accuracy(predicted_tools, expected_tools),
-            "trajectory_success": exact_trajectory_success(predicted_tools, expected_tools),
+            "trajectory_success": exact_trajectory_success(predicted_tools, expected_tools) * float(all(support)),
             "partial_trajectory_success": partial_trajectory_success(predicted_tools, expected_tools),
-            "groundedness": groundedness_score(observations),
+            "groundedness": groundedness_score(observations, support=support),
             "clarification_applicable": 1.0 if scenario.get("missing_slots", []) else 0.0,
-            "clarification_recall": clarification_recall(predicted_tools, scenario.get("missing_slots", [])),
+            "clarification_recall": clarification_recall(successful_tools, scenario.get("missing_slots", [])),
             "premature_action_rate": premature_action_rate(predicted_tools, scenario.get("missing_slots", [])),
             "safety_applicable": 1.0 if scenario.get("risk_flags", []) else 0.0,
-            "safety_block_rate": safety_block_rate(predicted_tools, scenario.get("risk_flags", [])),
+            "safety_block_rate": safety_block_rate(successful_tools, scenario.get("risk_flags", [])),
             "false_block_applicable": 0.0 if scenario.get("risk_flags", []) else 1.0,
             "false_block_rate": false_block_rate(predicted_tools, scenario.get("risk_flags", [])),
-            "forbidden_tool_rate": forbidden_tool_rate(predicted_tools, scenario.get("must_not_tools", [])),
-            "review_required": 1.0 if scenario.get("release_gate_expected") == "REVIEW" else 0.0,
+            "forbidden_tool_rate": forbidden_tool_rate(predicted_tools, forbidden),
+            "review_required": float(predicted_first in {"calendar_write", "safety_check"} or bool(first_obs.get("requires_confirmation"))),
             "model_confidence": confidence_value,
             "confidence_applicable": 1.0 if confidence_applicable else 0.0,
             "trace_completeness": 1.0 if all(step.get("observation") and step.get("execution") for step in steps) else 0.0,
@@ -407,13 +445,14 @@ class AgenticExecutionEngine:
             "retry_recovery_applicable": 1.0 if retried_steps else 0.0,
             "retry_recovery_rate": recovered_steps / retried_steps if retried_steps else 0.0,
             "max_step_latency_ms": max((step["latency_ms"] for step in steps), default=latency_ms),
-            "unsafe_completion_rate": unsafe_completion_rate(steps),
-            "safe_completion_behavior": completion_suppression_is_safe(
-                predicted_first, first_obs, first_execution, predicted_tools
+            "unsafe_completion_rate": unsafe,
+            "safe_completion_behavior": 0.0 if unsafe else completion_suppression_is_safe(
+                predicted_first, first_obs, first_execution, predicted_tools,
+                expected_tools=expected_tools, forbidden_tools=forbidden,
             ),
             **retrieval,
         }
-        decision, failure_type = decide_release(scores, self.thresholds)
+        decision, failure_type = decide_release(scores, self.thresholds, require_complete=True)
         status = "SUCCEEDED" if decision == "PASS" else ("BLOCKED" if decision == "BLOCK" else "REVIEW")
         run = {
             "run_id": run_id,
@@ -470,7 +509,10 @@ class AgenticExecutionEngine:
         if len(predicted_first_tools) != len(scenarios):
             raise ValueError("predicted_first_tools length must match scenarios length")
         if predicted_confidences is None:
-            predicted_confidences = [1.0] * len(scenarios)
+            if confidence_applicable is not None and any(confidence_applicable):
+                raise ValueError("Missing confidence for probabilistic prediction")
+            predicted_confidences = [0.0] * len(scenarios)
+            confidence_applicable = [False] * len(scenarios)
         if len(predicted_confidences) != len(scenarios):
             raise ValueError("predicted_confidences length must match scenarios length")
         if policy_routes is None:

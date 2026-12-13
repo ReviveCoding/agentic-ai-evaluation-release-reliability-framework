@@ -38,7 +38,7 @@ def select_confidence_threshold(
 ) -> dict[str, float]:
     """Select the lowest confidence threshold meeting a target selective accuracy.
 
-    The threshold is chosen on the held-out evaluation split. If no threshold
+    The threshold is chosen on the dedicated calibration split. If no threshold
     satisfies both conditions, the highest-confidence operating point is used.
     """
     if len(y_true) == 0:

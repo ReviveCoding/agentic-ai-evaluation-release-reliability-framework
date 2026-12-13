@@ -1,5 +1,7 @@
 # Agentic AI Evaluation & Release Reliability Framework
 
+Archived v1.0.0 GPU results. These figures predate the execution and scoring corrections. See [current validation](../docs/RESULTS.md).
+
 **GPU-Trained Tool Policy, Retrieval Hardening, Deterministic Replay, and Release Gates**
 
 This project is an end-to-end framework for training, executing, evaluating, replaying, and release-gating tool-using AI workflows. It combines a GPU-trained Transformer policy, public SGD data, hierarchical retrieval, learned reranking, trace lineage, failure attribution, stable-field replay, and automated release decisions.

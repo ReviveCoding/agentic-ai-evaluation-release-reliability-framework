@@ -20,6 +20,7 @@ from agentic_eval_framework.data.validate_dataset import (
     validate_tool_policy_splits,
     validate_tool_policy_three_way,
 )
+from agentic_eval_framework.engine.release_gate import DEFAULT_THRESHOLDS
 from agentic_eval_framework.models.calibration import (
     expected_calibration_error,
     multiclass_brier_score,
@@ -70,7 +71,7 @@ def train_sklearn(
     out_dir: str | Path,
     *,
     train_path: str | Path,
-    calibration_path: str | Path,
+    calibration_path: str | Path | None,
     eval_path: str | Path,
     seed: int = 42,
 ) -> dict[str, Any]:
@@ -79,8 +80,6 @@ def train_sklearn(
     out = ensure_dir(out_dir)
     X_train = [build_text(r) for r in train_rows]
     y_train = [r["tool_label"] for r in train_rows]
-    X_calibration = [build_text(r) for r in calibration_rows]
-    y_calibration = [r["tool_label"] for r in calibration_rows]
     X_eval = [build_text(r) for r in eval_rows]
     y_eval = [r["tool_label"] for r in eval_rows]
 
@@ -99,12 +98,17 @@ def train_sklearn(
     clf.fit(Xtr, y_train)
 
     labels = list(clf.classes_)
-    calibration_probabilities = clf.predict_proba(vectorizer.transform(X_calibration))
-    calibration_indices = np.asarray([labels.index(label) for label in y_calibration], dtype=int)
-    selective = select_confidence_threshold(calibration_probabilities, calibration_indices)
-    calibration_metrics = _classification_metrics(
-        y_calibration, calibration_probabilities, labels
-    )
+    if calibration_path is None:
+        # Legacy two-way calls use the fixed gate. Never select it on evaluation labels.
+        selective = {"threshold": DEFAULT_THRESHOLDS["min_model_confidence"]}
+        calibration_metrics = {}
+    else:
+        X_calibration = [build_text(r) for r in calibration_rows]
+        y_calibration = [r["tool_label"] for r in calibration_rows]
+        calibration_probabilities = clf.predict_proba(vectorizer.transform(X_calibration))
+        calibration_indices = np.asarray([labels.index(label) for label in y_calibration], dtype=int)
+        selective = select_confidence_threshold(calibration_probabilities, calibration_indices)
+        calibration_metrics = _classification_metrics(y_calibration, calibration_probabilities, labels)
     eval_probabilities = clf.predict_proba(vectorizer.transform(X_eval))
     final_metrics = _classification_metrics(y_eval, eval_probabilities, labels)
 
@@ -112,11 +116,7 @@ def train_sklearn(
         "backend": "sklearn",
         "calibrated": calibrated,
         "calibration_method": "sigmoid_cv" if calibrated else "none_small_sample",
-        "threshold_selection_split": (
-            "eval_compatibility_fallback"
-            if Path(calibration_path).resolve() == Path(eval_path).resolve()
-            else "calibration"
-        ),
+        "threshold_selection_split": "fixed_default" if calibration_path is None else "calibration",
         "n_train": len(train_rows),
         "n_calibration": len(calibration_rows),
         "n_eval": len(eval_rows),
@@ -144,11 +144,7 @@ def train_sklearn(
             "vectorizer": "tfidf_1_2gram",
             "classifier": "logistic_regression",
             "calibrated": calibrated,
-            "threshold_selection_split": (
-            "eval_compatibility_fallback"
-            if Path(calibration_path).resolve() == Path(eval_path).resolve()
-            else "calibration"
-        ),
+            "threshold_selection_split": "fixed_default" if calibration_path is None else "calibration",
         },
         recommended_min_confidence=selective["threshold"],
     )
@@ -186,9 +182,7 @@ def train_transformer(
         ) from exc
 
     out = ensure_dir(out_dir)
-    labels = sorted(
-        set(r["tool_label"] for r in train_rows + calibration_rows + eval_rows)
-    )
+    labels = sorted({r["tool_label"] for r in train_rows})
     label_to_id = {label: idx for idx, label in enumerate(labels)}
     id_to_label = {idx: label for label, idx in label_to_id.items()}
     tokenizer = AutoTokenizer.from_pretrained(model_name)
@@ -296,11 +290,7 @@ def train_transformer(
         "mixed_precision": "bf16" if bf16_enabled else ("fp16" if fp16_enabled else "fp32"),
         "gradient_accumulation_steps": max(1, int(gradient_accumulation_steps)),
         "gradient_checkpointing": bool(gradient_checkpointing),
-        "threshold_selection_split": (
-            "eval_compatibility_fallback"
-            if Path(calibration_path).resolve() == Path(eval_path).resolve()
-            else "calibration"
-        ),
+        "threshold_selection_split": "calibration",
         "n_train": len(train_rows),
         "n_calibration": len(calibration_rows),
         "n_eval": len(eval_rows),
@@ -326,11 +316,7 @@ def train_transformer(
             "gradient_accumulation_steps": max(1, int(gradient_accumulation_steps)),
             "gradient_checkpointing": bool(gradient_checkpointing),
             "mixed_precision": metrics["mixed_precision"],
-            "threshold_selection_split": (
-            "eval_compatibility_fallback"
-            if Path(calibration_path).resolve() == Path(eval_path).resolve()
-            else "calibration"
-        ),
+            "threshold_selection_split": "calibration",
         },
         recommended_min_confidence=selective["threshold"],
     )
@@ -353,26 +339,24 @@ def train_tool_policy(
     seed = 42
     set_seed(seed)
     if calibration_path is None:
-        default_calibration = Path("data/processed/tool_policy_calibration.jsonl")
-        default_eval = Path("data/processed/tool_policy_eval.jsonl")
-        calibration_path = (
-            default_calibration
-            if Path(eval_path) == default_eval and default_calibration.exists()
-            else eval_path
-        )
-    calibration_path = Path(calibration_path)
-    same_calibration_and_eval = calibration_path.resolve() == Path(eval_path).resolve()
+        default_calibration = Path(eval_path).with_name("tool_policy_calibration.jsonl")
+        if default_calibration.exists():
+            calibration_path = default_calibration
+    if calibration_path is not None and Path(calibration_path).resolve() == Path(eval_path).resolve():
+        raise ValueError("Calibration and evaluation must be disjoint")
+    if calibration_path is None and backend == "transformer":
+        raise ValueError("Transformer checkpoint selection requires a separate calibration split")
     validation = (
         validate_tool_policy_splits(train_path, eval_path)
-        if same_calibration_and_eval
+        if calibration_path is None
         else validate_tool_policy_three_way(train_path, calibration_path, eval_path)
     )
     if validation["status"] != "PASS":
         raise ValueError(f"Dataset validation failed: {validation['reasons']}")
     train_rows = read_jsonl(train_path)
-    calibration_rows = read_jsonl(calibration_path)
+    calibration_rows = read_jsonl(calibration_path) if calibration_path is not None else []
     eval_rows = read_jsonl(eval_path)
-    if not train_rows or not calibration_rows or not eval_rows:
+    if not train_rows or not eval_rows or (calibration_path is not None and not calibration_rows):
         raise ValueError(
             "Training/calibration/eval rows are missing. Run scripts/01_build_dataset.py first."
         )

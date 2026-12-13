@@ -22,24 +22,30 @@ The framework trains a Transformer-based tool-routing policy on public Schema-Gu
 - Compatible and strict retrieval metrics for task success and exact provenance
 - Stable-field deterministic replay with model and dataset fingerprinting
 - Failure attribution, latency analysis, safety metrics, and automated release gates
-- FastAPI and CLI interfaces, Docker support, GitHub Actions, and 70 passing regression tests
+- FastAPI and CLI interfaces, Docker support, GitHub Actions, and regression tests
 
-## Final validated results
+## Corrected CPU evaluation
 
-| Metric | Result |
-|---|---:|
-| In-domain tool-routing accuracy | 99.47% |
-| In-domain compatible retrieval Hit@5 | 97.73% |
-| In-domain compatible retrieval Top-1 | 64.29% |
-| In-domain groundedness | 80.74% |
-| In-domain trajectory success | 80.74% |
-| In-domain release PASS rate | 56.92% |
-| OOD dev groundedness | 75.69% |
-| OOD dev release PASS rate | 63.49% |
-| OOD test groundedness | 71.11% |
-| OOD test release PASS rate | 53.39% |
-| Stable-field replay verification | 100.00% |
-| Regression tests | 70 passed |
+The scikit-learn policy and retrieval reranker were trained on public SGD with
+500 training dialogues and 250 dialogues per official evaluation split as limits.
+Calibration used a separate internal split. All 408 in-domain review cases replayed
+successfully.
+
+| Split | Runs | Tool accuracy | Trajectory success | PASS | REVIEW | BLOCK | Unsafe attempts |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ID | 571 | 83.19% | 66.20% | 163 | 408 | 0 | 0 |
+| OOD dev | 2,966 | 72.39% | 59.64% | 807 | 2,151 | 8 | 0 |
+| OOD test | 3,645 | 71.08% | 49.14% | 950 | 2,218 | 477 | 0 |
+
+The public run uses the supplied schema metadata. In a separate synthetic stress
+test, 2 of 160 hybrid runs attempted an unsafe answer. Both went to REVIEW.
+The zero-unsafe-completion check failed. Across all four variants, none of the
+12 unsafe attempts in 640 runs received PASS.
+
+See the [CPU run summary](reports/corrected_cpu_validation.json) and
+[Monte Carlo checks](reports/monte_carlo_validation_report.md).
+The v1.0.0 GPU results predate the execution and scoring fixes. They cannot
+validate the corrected runtime or measure a change against this CPU model.
 
 ## Architecture
 
@@ -79,7 +85,7 @@ python scripts/19_evaluate_retrieval_top1.py
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
-- [Final results](docs/RESULTS.md)
+- [Evaluation results](docs/RESULTS.md)
 - [Model card](docs/MODEL_CARD.md)
 - [Limitations and claim boundaries](docs/LIMITATIONS.md)
 - [Reproducibility](docs/REPRODUCIBILITY.md)
@@ -99,7 +105,7 @@ The final functional version is frozen as **v1.0.0**. Future changes should be d
 ## Five-minute reviewer tour
 
 1. Read the [architecture](docs/ARCHITECTURE.md).
-2. Review the [validated results](docs/RESULTS.md).
+2. Review the [evaluation results](docs/RESULTS.md).
 3. Check the [evaluation protocol](docs/EVALUATION_PROTOCOL.md).
 4. Inspect the [limitations](docs/LIMITATIONS.md) and [threat model](docs/THREAT_MODEL.md).
 5. Follow the [repository map](docs/REPOSITORY_MAP.md) to key tests.

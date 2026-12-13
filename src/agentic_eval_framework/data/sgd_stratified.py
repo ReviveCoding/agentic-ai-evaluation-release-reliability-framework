@@ -9,6 +9,7 @@ from typing import Any, Iterable
 
 from agentic_eval_framework.data.build_tool_policy_dataset import (
     normalize_slot_values,
+    schema_risk_flags,
     service_to_tool,
 )
 from agentic_eval_framework.data.parse_sgd import (
@@ -76,9 +77,7 @@ def dialogue_rows(
                             if tool_label not in {"ask_clarification", "safety_check"}
                             else tool_label
                         ),
-                        "risk_flags": ["sensitive_service"]
-                        if tool_label == "safety_check"
-                        else [],
+                        "risk_flags": schema_risk_flags(service, intent, missing),
                         "split": source_split,
                     }
                 )

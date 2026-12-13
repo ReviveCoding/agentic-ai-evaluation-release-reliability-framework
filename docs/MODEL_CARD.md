@@ -27,7 +27,9 @@ The classifier predicts the first framework action, including clarification, ret
 - Official SGD dev and test as OOD benchmarks
 - End-to-end agentic evaluation after classification
 
-## Final performance
+## Archived v1.0.0 GPU performance
+
+The [corrected evaluation](RESULTS.md) used a separate CPU model.
 
 | Metric | Result |
 |---|---:|

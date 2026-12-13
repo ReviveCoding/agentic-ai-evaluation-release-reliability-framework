@@ -3,6 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from agentic_eval_framework.data.build_tool_policy_dataset import scenario_to_model_row
+from agentic_eval_framework.evaluators.terminal_safety import RETRIEVAL_TOOLS
+from agentic_eval_framework.models.transformer_tool_policy import ToolPolicyModel
 from agentic_eval_framework.retrieval.hierarchical_retriever import HierarchicalBM25Retriever
 from agentic_eval_framework.retrieval.recency_query import current_utterance
 from agentic_eval_framework.retrieval.targets import (
@@ -19,6 +22,7 @@ def evaluate_retrieval(
     out_path: str | Path = "outputs/retrieval_eval.json",
     top_k: int = 5,
     query_mode: str = "recency_weighted",
+    model_dir: str | Path = "models/tool_policy",
 ) -> dict[str, Any]:
     scenarios = read_jsonl(scenarios_path)
     docs = read_jsonl(docs_path)
@@ -34,18 +38,21 @@ def evaluate_retrieval(
         scenario
         for scenario in scenarios
         if (scenario.get("expected_tools") or [""])[0]
-        in {"search_places", "calendar_lookup", "media_search", "weather_lookup", "search_docs"}
+        in RETRIEVAL_TOOLS
     ]
 
-    for scenario in retrieval_scenarios:
-        query = build_retrieval_query(scenario, mode=query_mode)
-        tool_name = (scenario.get("expected_tools") or [None])[0]
+    # Gold labels define the denominator only. A non-retrieval prediction is a miss.
+    policy = ToolPolicyModel(model_dir)
+    inputs = [scenario_to_model_row(scenario) for scenario in retrieval_scenarios]
+    predictions = policy.predict(inputs)
+    for scenario, observed, tool_name in zip(retrieval_scenarios, inputs, predictions, strict=True):
+        query = build_retrieval_query(observed, mode=query_mode)
         results = retriever.search(
             query,
             top_k=top_k,
             tool_name=tool_name,
-            current_query=current_utterance(scenario),
-        )
+            current_query=current_utterance(observed),
+        ) if tool_name in RETRIEVAL_TOOLS else []
         if results:
             strategy = str(results[0].get("retrieval_strategy", strategy))
         target = target_doc_id(scenario, available_ids)
@@ -64,6 +71,7 @@ def evaluate_retrieval(
             {
                 "scenario_id": scenario["scenario_id"],
                 "query": query,
+                "predicted_tool": tool_name,
                 "target_doc_id": target,
                 "compatible_doc_ids": sorted(compatible),
                 "retrieved": ids,
@@ -83,6 +91,7 @@ def evaluate_retrieval(
         "top_k": top_k,
         "query_mode": query_mode,
         "strategy": strategy,
+        "routing_backend": policy.backend,
         "examples": examples[:50],
     }
     write_json(out_path, metrics)
