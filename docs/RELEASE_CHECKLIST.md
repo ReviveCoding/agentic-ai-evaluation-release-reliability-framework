@@ -1,6 +1,8 @@
 # Release Checklist
 
-## Functional freeze
+## Archived v1.0.0 functional freeze
+
+See [current validation](RESULTS.md) for the unresolved synthetic safety check.
 
 - [x] GPU tool-policy training validated
 - [x] Dialogue-group ID split and official OOD evaluation validated

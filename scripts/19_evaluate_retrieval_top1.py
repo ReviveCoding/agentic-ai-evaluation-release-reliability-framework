@@ -17,6 +17,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate recency/tool-filtered retrieval and the lightweight reranker.")
     parser.add_argument("--processed-dir", default="data/processed")
     parser.add_argument("--outputs-dir", default="outputs")
+    parser.add_argument("--model-dir", default="models/tool_policy")
     parser.add_argument("--top-k", type=int, default=5)
     args = parser.parse_args()
 
@@ -37,6 +38,7 @@ def main() -> None:
             docs_path=processed / "service_docs.jsonl",
             out_path=outputs / f"retrieval_top1_{name}.json",
             top_k=args.top_k,
+            model_dir=args.model_dir,
             query_mode="recency_weighted",
         )
     (outputs / "retrieval_top1_summary.json").write_text(json.dumps(result, indent=2), encoding="utf-8")

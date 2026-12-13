@@ -1,6 +1,22 @@
 # Reproducibility
 
-## Validated environment
+## Corrected CPU run
+
+Use [public SGD](https://github.com/google-research-datasets/dstc8-schema-guided-dialogue)
+at commit `e852981ae34990f4358979625854259302feaa78`, Python 3.12.16, NumPy 2.3.5
+and scikit-learn 1.8.0. Run the Monte Carlo check in a fresh checkout without
+a trained retrieval reranker. The public pipeline trains its own reranker.
+
+```bash
+make smoke-full
+make monte-carlo-small
+python scripts/14_run_stratified_real_data_pipeline.py --raw-dir /path/to/sgd --backend sklearn --max-dialogues 500 --max-ood-dialogues 250
+```
+
+Inspect the individual [Monte Carlo checks](../reports/monte_carlo_validation_report.md).
+Command completion alone does not establish that every reliability condition passed.
+
+## Historical GPU environment
 
 - Release: v1.0.0
 - Python: 3.11.9
@@ -19,7 +35,7 @@ python scripts/04_replay_failures.py
 python scripts/13_evaluate_ood.py
 python scripts/19_evaluate_retrieval_top1.py
 python -m pytest -q
-python scripts_project_audit.py
+python scripts/06_project_audit.py
 ```
 
 ## Determinism controls

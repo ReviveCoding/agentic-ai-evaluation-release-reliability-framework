@@ -37,9 +37,8 @@ def build_service_docs(
     # examples. Evaluation utterances are never indexed. This makes utterance-only
     # retrieval realistic without leaking the held-out query's service/intent.
     examples: dict[tuple[str, str], list[str]] = {}
-    example_split = "train" if "train" in split_names else (split_names[0] if split_names else "train")
-    example_dir = Path(raw_dir) / example_split
-    if example_dir.exists():
+    example_dir = Path(raw_dir) / "train"
+    if "train" in split_names and example_dir.exists():
         for dialogue in load_dialogues(example_dir):
             for turn in dialogue.get("turns", []):
                 if turn.get("speaker") != "USER":

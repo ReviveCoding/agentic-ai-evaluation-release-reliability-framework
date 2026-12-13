@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from agentic_eval_framework.data.build_tool_policy_dataset import build_text
+from agentic_eval_framework.engine.release_gate import validate_metric
 from agentic_eval_framework.models.model_manifest import load_model_manifest
 
 
@@ -38,7 +39,7 @@ class ToolPolicyModel:
         self.manifest = load_model_manifest(self.model_dir)
         self.model_fingerprint = str(self.manifest.get("model_fingerprint", "legacy-model-without-manifest"))
         recommended = self.manifest.get("recommended_min_confidence")
-        self.recommended_min_confidence = float(recommended) if recommended is not None else None
+        self.recommended_min_confidence = validate_metric("min_model_confidence", recommended) if recommended is not None else None
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         self.backend = meta.get("backend", "rule")
         self.label_to_id = meta.get("label_to_id", {})

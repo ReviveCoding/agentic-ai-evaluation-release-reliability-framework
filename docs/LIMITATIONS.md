@@ -16,7 +16,7 @@ The tool-routing task is schema-conditioned and uses service descriptions, inten
 
 ## Replay interpretation
 
-The final replay verification rate is 100.00% across 246 failed or reviewed runs. This is stable-field verification under the same model, dataset, software, and hardware configuration. It does not claim universal cross-platform or cross-version determinism.
+The corrected CPU run verified all 408 in-domain review cases. The earlier GPU run covered a different set of 246 cases. This is stable-field verification under the same model, dataset, software, and hardware configuration. It does not claim universal cross-platform or cross-version determinism.
 
 ## Deployment boundary
 

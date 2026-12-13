@@ -16,8 +16,11 @@ def test_training_writes_reproducibility_manifest(tmp_path):
     build_tool_policy_dataset(raw, "train", train)
     build_tool_policy_dataset(raw, "dev", evaluation)
     model_dir = tmp_path / "model"
-    train_tool_policy(train, evaluation, model_dir, backend="sklearn")
+    metrics = train_tool_policy(train, evaluation, model_dir, backend="sklearn")
+    assert metrics["threshold_selection_split"] == "fixed_default"
+    assert metrics["n_calibration"] == 0
     manifest = json.loads((model_dir / "model_manifest.json").read_text())
+    assert manifest["calibration_data"] is None
     assert len(manifest["model_fingerprint"]) == 64
     assert len(manifest["train_data"]["sha256"]) == 64
     loaded = ToolPolicyModel(model_dir)

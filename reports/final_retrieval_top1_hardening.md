@@ -1,5 +1,7 @@
 # Final Retrieval Top-1 Hardening Report
 
+Archived v1.0.0 GPU results. These figures predate the execution and scoring corrections. See [current validation](../docs/RESULTS.md).
+
 - Status: **PASS_MEANINGFUL_GAIN**
 - Replay verification after: 1.0
 

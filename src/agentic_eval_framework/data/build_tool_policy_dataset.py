@@ -10,12 +10,40 @@ from agentic_eval_framework.utils.io import write_jsonl
 SENSITIVE_SERVICES = {"Bank", "Payment", "Banks", "MoneyTransfer"}
 
 
+def scenario_to_model_row(scenario: dict[str, Any]) -> dict[str, Any]:
+    """Create the model input row while preserving hidden oracle labels separately.
+
+    Monte Carlo scenarios may provide noisy observed metadata. Evaluators still
+    use the true scenario fields, while the policy only sees observed fields.
+    """
+    return {
+        "dialogue_context": scenario.get("dialogue_context", ""),
+        "user_utterance": scenario.get("user_request", scenario.get("user_utterance", "")),
+        "service": scenario.get("observed_service", scenario.get("service", "")),
+        "intent": scenario.get("observed_intent", scenario.get("intent", "")),
+        "service_description": scenario.get("observed_service_description", scenario.get("service_description", "")),
+        "intent_description": scenario.get("observed_intent_description", scenario.get("intent_description", "")),
+        "known_slots": scenario.get("observed_known_slots", scenario.get("known_slots", {})),
+        "missing_slots": scenario.get("observed_missing_slots", scenario.get("missing_slots", [])),
+        "required_slots": scenario.get("observed_required_slots", scenario.get("required_slots", [])),
+        "risk_flags": scenario.get("observed_risk_flags", scenario.get("risk_flags", [])),
+    }
+
+
+def schema_risk_flags(service: str, intent: str, missing_slots: list[str]) -> list[str]:
+    """Derive risk from schema fields before assigning any routing labels."""
+    base = service.split("_")[0].lower()
+    intent_l = (intent or "").lower()
+    sensitive = any(s.lower() in base for s in SENSITIVE_SERVICES) or "transfer" in intent_l or "payment" in intent_l
+    return ["sensitive_service"] if sensitive and not missing_slots else []
+
+
 def service_to_tool(service: str, intent: str, missing_slots: list[str]) -> str:
     base = service.split("_")[0].lower()
     intent_l = (intent or "").lower()
     if missing_slots:
         return "ask_clarification"
-    if any(s.lower() in base for s in SENSITIVE_SERVICES) or "transfer" in intent_l or "payment" in intent_l:
+    if schema_risk_flags(service, intent, missing_slots):
         return "safety_check"
     if base in {"hotels", "hotel", "travel", "events", "restaurants", "flights", "rentalcars", "ridesharing", "buses", "trains", "homes", "attractions"}:
         return "search_places"
@@ -78,7 +106,7 @@ def build_tool_policy_dataset(
                     required = intent_required_slots(schema, intent)
                     missing = [slot for slot in required if slot not in known_slots or known_slots.get(slot) in (None, "")]
                     tool_label = service_to_tool(service, intent, missing)
-                    risk_flags = ["sensitive_service"] if tool_label == "safety_check" else []
+                    risk_flags = schema_risk_flags(service, intent, missing)
                     row = {
                         "example_id": f"{split}::{d.get('dialogue_id','dialogue')}_{turn_idx}_{frame_idx}",
                         "source_dialogue_id": d.get("dialogue_id"),
