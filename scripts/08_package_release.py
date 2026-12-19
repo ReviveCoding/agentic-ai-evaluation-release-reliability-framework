@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import shutil
 import sys
 import zipfile
 
@@ -15,6 +14,9 @@ EXCLUDE_TOP_LEVEL = {"outputs", "models"}
 EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".sqlite"}
 EXCLUDE_REL_PREFIXES = {("data", "monte_carlo_raw"), ("data", "monte_carlo_processed")}
 ARCHIVE_ROOT = Path("agentic-eval-framework")
+
+
+DEFAULT_ARCHIVE = ROOT_DIR / "dist" / "agentic-eval-framework-final.zip"
 
 
 def should_include(path: Path) -> bool:
@@ -33,18 +35,18 @@ def should_include(path: Path) -> bool:
     return True
 
 
-def package_release(out_path: str | Path = "/mnt/data/agentic-eval-framework-final.zip") -> Path:
+def package_release(out_path: str | Path = DEFAULT_ARCHIVE) -> Path:
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    if out.exists():
-        out.unlink()
+    if out.suffix.lower() != ".zip" or out.is_symlink():
+        raise ValueError("Expected a regular ZIP destination")
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for path in ROOT_DIR.rglob("*"):
-            if path.is_file() and should_include(path):
+        for path in sorted(ROOT_DIR.rglob("*")):
+            if path.is_file() and not path.is_symlink() and should_include(path) and path.resolve() != out.resolve():
                 zf.write(path, ARCHIVE_ROOT / path.relative_to(ROOT_DIR))
     return out
 
 
 if __name__ == "__main__":
-    target = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/mnt/data/agentic-eval-framework-final.zip")
+    target = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_ARCHIVE
     print(package_release(target))
