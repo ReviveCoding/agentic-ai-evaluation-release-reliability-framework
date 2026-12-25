@@ -118,3 +118,5 @@ The final functional version is frozen as **v1.0.0**. Future changes should be d
 - [Code of conduct](CODE_OF_CONDUCT.md)
 - [GitHub settings checklist](docs/GITHUB_SETTINGS_CHECKLIST.md)
 - [Apache License 2.0](LICENSE)
+
+[Technical report](TECHNICAL_REPORT.md)
