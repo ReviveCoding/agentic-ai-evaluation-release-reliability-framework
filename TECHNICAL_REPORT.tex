@@ -16,27 +16,33 @@
 \setlength{\tabcolsep}{4.5pt}
 \raggedbottom
 \setlength{\emergencystretch}{3em}
-\newcommand{\sub}[1]{\par\medskip{\large\bfseries\sffamily\color{Ink}#1\par}\nobreak}
+\newcommand{\sub}[1]{\subsection{#1}}
 \newcommand{\kicker}[1]{{\sffamily\bfseries\small\color{Teal}#1\par}\nobreak}
-\newcommand{\chaptertitle}[2]{\newpage\pdfbookmark[0]{#2}{part\thepage}\kicker{#1}\vspace{1pt}{\raggedright\color{Ink}\sffamily\fontsize{21}{24}\selectfont\bfseries #2\par}\vspace{5pt}}
+
 \newcommand{\mathline}[1]{\par\begingroup
 \setlength{\fboxsep}{9pt}\sbox0{$\displaystyle #1$}
 \colorbox{Mist}{\makebox[\dimexpr\linewidth-2\fboxsep\relax][c]{\color{Ink}\ifdim\wd0>.92\linewidth\resizebox{.92\linewidth}{!}{\usebox0}\else\usebox0\fi}}\par\endgroup}
 \newcommand{\entry}[2]{\par\noindent\hangindent=2.7em\hangafter=1\makebox[2.7em][l]{\textsf{\bfseries\color{Muted}#1}}#2\par}
+\setcounter{secnumdepth}{1}
+\clubpenalty=7000\widowpenalty=7000\displaywidowpenalty=7000
 \makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{0pt}{-2.6ex plus -.6ex minus -.1ex}{.7ex}{\raggedright\color{Ink}\LARGE\sffamily\bfseries}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{0pt}{-1.6ex plus -.2ex}{.2ex}{\raggedright\color{Teal}\large\sffamily\bfseries}}
 \def\ps@research{\def\@oddhead{\hbox to\textwidth{\color{Teal}\rule{15pt}{3pt}\hspace{7pt}\small\sffamily\bfseries RESEARCH\hfill\color{Muted}\footnotesize agentic-ai-evaluation-release-reliability-framework}}
 \def\@oddfoot{\hbox to\textwidth{\sffamily\footnotesize\color{Muted}Jinwoo Bae\hfill Technical report\quad\textcolor{Teal}{\bfseries\thepage}}}
 \let\@evenhead\@oddhead\let\@evenfoot\@oddfoot}
 \makeatother
 \pagestyle{research}
 \begin{document}
+
+
 \color{Ink}
 \linespread{1.075}\selectfont
 
 
 \pdfbookmark[0]{From tool selection to a grounded dialogue outcome}{opening}
 
-\kicker{01\quad RESEARCH QUESTION}
+\kicker{RESEARCH QUESTION}
 
 {\raggedright\fontsize{25}{28}\selectfont\sffamily\bfseries From tool selection to a grounded dialogue outcome\par}
 
@@ -46,11 +52,11 @@
 
 The corrected CPU evaluation gives two different estimates of transfer to the official Schema-Guided Dialogue test split. The model chose the right tool on 71.08\% of runs and achieved trajectory success on 49.14\%. A release review based only on routing accuracy would miss a 21.94 percentage point gap.
 
-\sub{Main finding}
+\textsf{\bfseries\color{Teal}Principal finding.}\enspace
 
 Even with the most favorable possible overlap, over one fifth of official test runs chose the right tool and failed to complete the trajectory. Those runs are a useful starting point for diagnosing grounding and execution.
 
-\sub{What each run measures}
+\section{What each run measures}
 
 The scikit-learn policy and retrieval reranker use up to 500 training dialogues. Calibration has its own internal partition. The official development and test evaluations each cap input at 250 dialogues. One dialogue can generate several runs, so the run counts below cannot serve as independent dialogue counts for a confidence interval.
 
@@ -67,11 +73,42 @@ Policy trained on up to 500 dialogues & Success across an entire run & Official 
 \bottomrule
 \end{tabular}\par\endgroup
 
-\vfill{\small\sffamily\color{Muted}Source revision\quad\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/tree/65dc6df51437f86e73add7c92cf35d6c4471b643}{\texttt{65dc6df51437}}\hfill Recorded evidence \enspace 2\quad Analysis \enspace 3\quad Audit \enspace 4\par}
+
 
 \normalsize
 
-\chaptertitle{02\quad EVIDENCE}{Experimental record}
+
+
+\section{Where a correct route can fail}
+
+\subsection{Frozen inputs and chronology}
+
+The corrected CPU pipeline separates execution from evaluation. Its stored manifest identifies the dialogue revision, label vocabulary, input features, model fingerprint and reranker. Training supplies 4,616 rows and internal calibration 590. Each row must inherit its parent dialogue's partition before a run is expanded into requests. Otherwise a repeated service description can appear in calibration together with part of the dialogue that produced its fitted representation.
+
+The service schema is available at decision time. An outcome, evaluator label or a record chosen by the scoring procedure is not an admissible input to the current turn. To test a replay, freeze the predicted call and retrieved IDs before attaching the evaluator. Perturb the target labels in a copy of the evaluation data. A prediction that changes under this operation indicates a path from the evaluator back into execution.
+
+\subsection{Coverage and retrieval definitions}
+
+\par\begingroup\sffamily\footnotesize\setlength{\parskip}{0pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.16\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.13\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.14\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.14\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.14\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.13\dimexpr\linewidth-54pt\relax}@{}}
+\toprule
+\bfseries\color{Teal} Split & \bfseries\color{Teal} Applicable & \bfseries\color{Teal} Hit at k & \bfseries\color{Teal} Strict hit & \bfseries\color{Teal} Top one & \bfseries\color{Teal} Strict top & \bfseries\color{Teal} Partial \\
+\midrule
+ID & 59.54\% & 90.00\% & 34.41\% & 58.53\% & 15.88\% & 74.69\% \\
+OOD dev & 68.75\% & 75.18\% & 22.90\% & 57.53\% & 3.24\% & 66.01\% \\
+OOD test & 68.72\% & 68.82\% & 12.14\% & 45.39\% & 2.08\% & 60.11\% \\
+\bottomrule
+\end{tabular}\par\endgroup
+
+Applicable is the fraction of runs that can receive a retrieval score. Hit and top-one rates use the applicable subset. Strict matching requires the specified record. The partial trajectory score concerns the wider run population. For a query with several acceptable records, retrieving a compatible alternative can pass the broader test and fail the strict one. The distinction is largest when viable records repeat the same service but differ in entity identity.
+
+Let $A$ denote eligibility, $S$ a strict hit and $H$ a compatible hit. For a nested matching rule, $S\subseteq H$ on eligible cases. The unconditional proportion of runs with a broad-only match is therefore
+
+\mathline{P(A\cap H\cap S^c)=P(A)\{P(H\mid A)-P(S\mid A)\}.}
+
+On the in-domain cohort, 340 of 571 runs are eligible. Of these, 306 have a hit and 117 have a strict hit. The difference of 189 is 55.59\% of eligible retrievals and 33.10\% of all runs. Multiplying a conditional hit rate by every dialogue turn would overstate the change in executable evidence.
+
+\section{Results for the specified comparison}
 
 \begingroup 
 
@@ -98,7 +135,58 @@ The development block share is about 0.27\%, compared with 13.09\% on official t
 
 \endgroup
 
-\chaptertitle{03\quad ANALYSIS}{A lower bound on failures after correct routing}
+
+
+\section{Sensitivity to structured inputs}
+
+An earlier in-domain experiment masked fields of one Transformer. A second experiment fitted a new linear model after choosing a field set. Masking measures dependence of a fixed predictor on a representation. Retraining measures the information recoverable by a different fit. The common rows below refer to those earlier ablations and cannot be substituted for the corrected CPU results.
+
+\par\begingroup\sffamily\footnotesize\setlength{\parskip}{0pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34542\dimexpr\linewidth-36pt\relax}>{\raggedright\arraybackslash}p{0.16365\dimexpr\linewidth-36pt\relax}>{\raggedright\arraybackslash}p{0.16365\dimexpr\linewidth-36pt\relax}>{\raggedright\arraybackslash}p{0.16365\dimexpr\linewidth-36pt\relax}>{\raggedright\arraybackslash}p{0.16365\dimexpr\linewidth-36pt\relax}@{}}
+\toprule
+\bfseries\color{Teal} Visible fields & \bfseries\color{Teal} Masked accuracy & \bfseries\color{Teal} Masked macro F1 & \bfseries\color{Teal} Refit accuracy & \bfseries\color{Teal} Refit macro F1 \\
+\midrule
+Full & 1.0000 & 1.0000 & 0.8249 & 0.8449 \\
+Utterance and context & 0.5762 & 0.4144 & 0.6637 & 0.5802 \\
+Schema descriptions & 0.6357 & 0.5854 & 0.7776 & 0.7719 \\
+Metadata names & 0.5254 & 0.3653 & 0.7776 & 0.7719 \\
+\bottomrule
+\end{tabular}\par\endgroup
+
+The identical linear scores for descriptions and names do not imply that their errors coincide. Even a perfect score on the full in-domain representation is compatible with substantial transfer loss if metadata effectively reveals the intended action in that partition. The masked slots-and-risk condition is particularly informative. It retains 0.8739 accuracy while macro F1 drops to 0.5978, consistent with uneven performance across labels.
+
+\subsection{How large a shift can service mix explain?}
+
+For service $s$, let $w_{js}$ be its run share in split $j$ and $p_{js}$ its success probability. On common support, add and subtract the official weights applied to the internal rates.
+
+\mathline{\bar p_1-\bar p_0=\sum_s(w_{1s}-w_{0s})p_{0s}+\sum_s w_{1s}(p_{1s}-p_{0s}).}
+
+The first sum measures composition with internal response held fixed. The second compares like services. A new service of mass $w$ has an unknown counterfactual internal success in $[0,1]$, leaving a width of $w$ in this attribution. The observed aggregate gap alone cannot identify its two components. The practical audit is to retain service, parent dialogue, evidence eligibility and final disposition on the same row before aggregation.
+
+\section{Two denominators for a retrieval failure}
+
+The standalone benchmark starts with tasks that require retrieval. If a policy routes such a request elsewhere it counts a miss. The execution engine can score document rank only when a ranked list exists. Consider a reference retrieval population of size $N$, with $r$ requests actually routed to retrieval and $h$ compatible lists. The standalone fraction is $h/N$. The engine fraction is $h/r$ if the same tasks and document matches are used. The difference $(h/r)(1-r/N)$ is lost routing coverage. False-positive retrievals can also enter the engine, in which case the simple product requires a join by reference task.
+
+\par\begingroup\sffamily\footnotesize\setlength{\parskip}{0pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.23353\dimexpr\linewidth-45pt\relax}>{\raggedright\arraybackslash}p{0.15329\dimexpr\linewidth-45pt\relax}>{\raggedright\arraybackslash}p{0.15329\dimexpr\linewidth-45pt\relax}>{\raggedright\arraybackslash}p{0.15329\dimexpr\linewidth-45pt\relax}>{\raggedright\arraybackslash}p{0.15329\dimexpr\linewidth-45pt\relax}>{\raggedright\arraybackslash}p{0.15329\dimexpr\linewidth-45pt\relax}@{}}
+\toprule
+\bfseries\color{Teal} Split & \bfseries\color{Teal} Ranked lists & \bfseries\color{Teal} Broad hits & \bfseries\color{Teal} Strict hits & \bfseries\color{Teal} Broad only & \bfseries\color{Teal} No broad hit \\
+\midrule
+Internal & 340 & 306 & 117 & 189 & 34 \\
+Official dev & 2,039 & 1,533 & 467 & 1,066 & 506 \\
+Official test & 2,505 & 1,724 & 304 & 1,420 & 781 \\
+\bottomrule
+\end{tabular}\par\endgroup
+
+These counts reconstruct the stored eligible proportions and hit rates, rounded to integer runs. Strict provenance requires the exact service version and intent. Broad matching accepts a semantically equivalent service family and intent. In the official test, using the broad criterion changes 1,420 of 2,505 decisions. A proposed explanation for success that depends on provenance therefore needs a stricter review than a service-family test.
+
+\subsection{Failure accounting under a later intervention}
+
+Observed fields supersede the corresponding schema values even when empty. Required slots, tool identity, risk flags and returned service family are checked before making a final attribution. Suppose a corrupted retrieval is followed by an attempted final answer and then a review. Scoring just the terminal review would erase the attempted unsafe answer. The recorded endpoint instead counts the attempt against the full run population. Missing applicable metrics require review, while invalid thresholds cause evaluation to fail.
+
+The safety-applicable subsets reconstructed from the same manifest contain 55, 362 and 717 runs. The forbidden-tool frequencies imply 16, 98 and six runs across the respective full partitions. A low observed frequency on official test can coexist with a larger safety-applicable subset. Neither count identifies the number of dangerous opportunities within each service without the cross-tabulation of action, applicability and outcome.
+
+\section{A lower bound on failures after correct routing}
 
 Let $T$ denote a correct tool and $S$ a successful trajectory. Both are measured on the same run. A tool may be correct when its arguments are wrong. Conversely, the benchmark may accept another route. The observed margins do not specify which individual runs fall into either group.
 
@@ -125,33 +213,27 @@ Official test & 21.94 & 50.86 \\
 
 Bounds use the printed percentages, so the last digit reflects rounding. The upper endpoint on test is more than twice the lower one. Recover the joint tool and trajectory table before attributing the gap to retrieval alone.
 
-\chaptertitle{04\quad VERIFICATION}{Dependence within a group}
+
+
+\section{Reproducing the comparison}
 
 \kicker{Audit unit\quad source dialogue}
 
 Group runs by dialogue identifier and service. For correct routes with failed outcomes, separate unsupported evidence, rejected arguments and downstream state errors. Recount dispositions within each group. Resample whole dialogues with their runs intact if estimating uncertainty on a new sample.
 
-\sub{Statistical considerations}
-
-When several observations share the same source, the independent sampling unit can be much larger than a row. For a paired comparison let $S_g$ be the sum of signed differences within group $g$ and $N_g$ the number of eligible rows. The row-weighted target and the equal-group target are
-
-\mathline{\widehat D_r=\frac{\sum_g S_g}{\sum_g N_g},\qquad \widehat D_g=\frac1G\sum_g\frac{S_g}{N_g}.}
-
-The first estimates a change for a typical row. The second gives each source equal influence regardless of its length. When a study specifies one target, the other is a sensitivity analysis. Equal-sized groups make the two estimates coincide.
-
-For a paired cluster bootstrap, sample group identifiers with replacement. Copy all observations of the selected group into both arms with the same multiplicity. Recompute the complete statistic within each draw, including any ratio or class average. A rowwise draw would detach measurements that share circumstances. With only a few independent groups, report individual differences and the result of omitting each group.
-
 \sub{Replay and comparability}
 
 All 408 in-domain review traces replayed successfully. Follow the CPU build, training, evaluation and replay sequence in the project documentation. Reconcile each row by summing the three dispositions. The archived GPU run predates corrections to scoring and execution. Its difference from these values cannot identify a hardware or model effect.
 
-\chaptertitle{05\quad SOURCES}{Evidence and references}
 
-\sub{agentic-ai-evaluation-release-reliability-framework}
 
-{\small\sffamily\color{Muted}The repository links below identify the evidence revision. The additional calculations on pages 2 and 3 use the stated inputs and assumptions.\par}
+\section{Study records and references}
+
+\subsection{Source files at the evidence revision}
 
 \begingroup\small\raggedright
+
+
 
 \entry{R1}{\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/blob/65dc6df51437f86e73add7c92cf35d6c4471b643/README.md}{Project documentation}}
 
@@ -163,13 +245,29 @@ All 408 in-domain review traces replayed successfully. Follow the CPU build, tra
 
 \entry{R5}{\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/blob/65dc6df51437f86e73add7c92cf35d6c4471b643/docs/EVALUATION_PROTOCOL.md}{docs/\allowbreak{}EVALUATION\_\allowbreak{}PROTOCOL.md}}
 
+
+
+\entry{E1}{\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/blob/65dc6df51437f86e73add7c92cf35d6c4471b643/reports/ablation_report.md}{reports/\allowbreak{}ablation\_\allowbreak{}report.md}}
+
+\entry{E2}{\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/blob/65dc6df51437f86e73add7c92cf35d6c4471b643/reports/final_retrieval_top1_hardening.md}{reports/\allowbreak{}final\_\allowbreak{}retrieval\_\allowbreak{}top1\_\allowbreak{}hardening.md}}
+
+\entry{E3}{\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/blob/65dc6df51437f86e73add7c92cf35d6c4471b643/docs/MODEL_CARD.md}{docs/\allowbreak{}MODEL\_\allowbreak{}CARD.md}}
+
 \endgroup
 
-\sub{Methods and data}
+\subsection{Methods and data}
+
+
 
 The Schema-Guided Dialogue corpus [M1] defines the services and split. The execution and intervention rules are local to this study. Stateful evaluation [M2] and selective prediction [M3] motivate retaining both the outcome and the disposition.
 
+
+
+\textsf{\color{Teal}[S1]} A calibrated probability of choosing the tool and a calibrated probability of end-to-end success target different binary outcomes.
+
 \begingroup\small\raggedright
+
+
 
 \entry{M1}{\href{https://arxiv.org/abs/1909.05855}{Abhinav Rastogi et al. (2019). Towards Scalable Multi-domain Conversational Agents: The Schema-Guided Dialogue Dataset. arXiv 1909.05855.}}
 
@@ -179,9 +277,15 @@ The Schema-Guided Dialogue corpus [M1] defines the services and split. The execu
 
 \entry{M4}{\href{https://doi.org/10.1214/aos/1176344552}{B. Efron (1979). Bootstrap Methods: Another Look at the Jackknife. Annals of Statistics. 10.1214/aos/1176344552}}
 
+
+
+\entry{S1}{\href{https://doi.org/10.1198/016214506000001437}{Tilmann Gneiting and Adrian E. Raftery (2007). Strictly proper scoring rules, prediction, and estimation. Journal of the American Statistical Association 102, 359-378.}}
+
 \endgroup
 
-\vfill\textcolor{Teal}{\rule{\linewidth}{.5pt}}
+\medskip\textcolor{Teal}{\rule{\linewidth}{.5pt}}
+
+
 
 {\small\sffamily\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework}{ReviveCoding / agentic-ai-evaluation-release-reliability-framework}\par}
 
