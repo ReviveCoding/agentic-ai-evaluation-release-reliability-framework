@@ -119,4 +119,6 @@ The final functional version is frozen as **v1.0.0**. Future changes should be d
 - [GitHub settings checklist](docs/GITHUB_SETTINGS_CHECKLIST.md)
 - [Apache License 2.0](LICENSE)
 
-[Technical report](TECHNICAL_REPORT.md)
+## Technical report
+
+[PDF](TECHNICAL_REPORT.pdf) · [LaTeX source](TECHNICAL_REPORT.tex) · [Short report](TECHNICAL_REPORT.md)

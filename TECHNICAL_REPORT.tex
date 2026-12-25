@@ -1,0 +1,188 @@
+% Build with pdfLaTeX. All tables and references are embedded.
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,mathpazo}
+\usepackage[scaled=.92]{helvet}
+\usepackage{courier,geometry,booktabs,tabularx,xcolor,graphicx,hyperref}
+\geometry{top=1.08in,bottom=1.02in,left=1.04in,right=1.04in,headheight=16pt,headsep=23pt,footskip=34pt}
+\definecolor{Ink}{HTML}{162F46}
+\definecolor{Teal}{HTML}{006E68}
+\definecolor{Mist}{HTML}{EDF5F3}
+\definecolor{Muted}{HTML}{455D6A}
+\hypersetup{pdftitle={From tool selection to a grounded dialogue outcome},pdfauthor={Jinwoo Bae},colorlinks=true,urlcolor=Teal,linkcolor=Teal,pdfdisplaydoctitle=true}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.28}
+\setlength{\tabcolsep}{4.5pt}
+\raggedbottom
+\setlength{\emergencystretch}{3em}
+\newcommand{\sub}[1]{\par\medskip{\large\bfseries\sffamily\color{Ink}#1\par}\nobreak}
+\newcommand{\kicker}[1]{{\sffamily\bfseries\small\color{Teal}#1\par}\nobreak}
+\newcommand{\chaptertitle}[2]{\newpage\pdfbookmark[0]{#2}{part\thepage}\kicker{#1}\vspace{1pt}{\raggedright\color{Ink}\sffamily\fontsize{21}{24}\selectfont\bfseries #2\par}\vspace{5pt}}
+\newcommand{\mathline}[1]{\par\begingroup
+\setlength{\fboxsep}{9pt}\sbox0{$\displaystyle #1$}
+\colorbox{Mist}{\makebox[\dimexpr\linewidth-2\fboxsep\relax][c]{\color{Ink}\ifdim\wd0>.92\linewidth\resizebox{.92\linewidth}{!}{\usebox0}\else\usebox0\fi}}\par\endgroup}
+\newcommand{\entry}[2]{\par\noindent\hangindent=2.7em\hangafter=1\makebox[2.7em][l]{\textsf{\bfseries\color{Muted}#1}}#2\par}
+\makeatletter
+\def\ps@research{\def\@oddhead{\hbox to\textwidth{\color{Teal}\rule{15pt}{3pt}\hspace{7pt}\small\sffamily\bfseries RESEARCH\hfill\color{Muted}\footnotesize agentic-ai-evaluation-release-reliability-framework}}
+\def\@oddfoot{\hbox to\textwidth{\sffamily\footnotesize\color{Muted}Jinwoo Bae\hfill Technical report\quad\textcolor{Teal}{\bfseries\thepage}}}
+\let\@evenhead\@oddhead\let\@evenfoot\@oddfoot}
+\makeatother
+\pagestyle{research}
+\begin{document}
+\color{Ink}
+\linespread{1.075}\selectfont
+
+
+\pdfbookmark[0]{From tool selection to a grounded dialogue outcome}{opening}
+
+\kicker{01\quad RESEARCH QUESTION}
+
+{\raggedright\fontsize{25}{28}\selectfont\sffamily\bfseries From tool selection to a grounded dialogue outcome\par}
+
+{\small\sffamily Jinwoo Bae\quad\textcolor{Muted}{25 December 2026}\par}
+
+\textcolor{Teal}{\rule{\linewidth}{.9pt}}
+
+The corrected CPU evaluation gives two different estimates of transfer to the official Schema-Guided Dialogue test split. The model chose the right tool on 71.08\% of runs and achieved trajectory success on 49.14\%. A release review based only on routing accuracy would miss a 21.94 percentage point gap.
+
+\sub{Main finding}
+
+Even with the most favorable possible overlap, over one fifth of official test runs chose the right tool and failed to complete the trajectory. Those runs are a useful starting point for diagnosing grounding and execution.
+
+\sub{What each run measures}
+
+The scikit-learn policy and retrieval reranker use up to 500 training dialogues. Calibration has its own internal partition. The official development and test evaluations each cap input at 250 dialogues. One dialogue can generate several runs, so the run counts below cannot serve as independent dialogue counts for a confidence interval.
+
+A route selects the tool. Retrieval supplies evidence, and the trace records the execution and release decision. Compatible evidence can support a task even when it differs from the exact source record. Reviewing both retrieval criteria helps distinguish an attribution error from an execution failure.
+
+\medskip
+
+\par\begingroup\sffamily\footnotesize\setlength{\parskip}{0pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.36\dimexpr\linewidth-18pt\relax}>{\raggedright\arraybackslash}p{0.4\dimexpr\linewidth-18pt\relax}>{\raggedright\arraybackslash}p{0.24\dimexpr\linewidth-18pt\relax}@{}}
+\toprule
+\bfseries\color{Teal} Comparison & \bfseries\color{Teal} Endpoint & \bfseries\color{Teal} Study scope \\
+\midrule
+Policy trained on up to 500 dialogues & Success across an entire run & Official split \\
+\bottomrule
+\end{tabular}\par\endgroup
+
+\vfill{\small\sffamily\color{Muted}Source revision\quad\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/tree/65dc6df51437f86e73add7c92cf35d6c4471b643}{\texttt{65dc6df51437}}\hfill Recorded evidence \enspace 2\quad Analysis \enspace 3\quad Audit \enspace 4\par}
+
+\normalsize
+
+\chaptertitle{02\quad EVIDENCE}{Experimental record}
+
+\begingroup 
+
+\sub{Corrected evaluation}
+
+\par\begingroup\sffamily\footnotesize\setlength{\parskip}{0pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20225\dimexpr\linewidth-36pt\relax}>{\raggedright\arraybackslash}p{0.1236\dimexpr\linewidth-36pt\relax}>{\raggedright\arraybackslash}p{0.19101\dimexpr\linewidth-36pt\relax}>{\raggedright\arraybackslash}p{0.21348\dimexpr\linewidth-36pt\relax}>{\raggedright\arraybackslash}p{0.26966\dimexpr\linewidth-36pt\relax}@{}}
+\toprule
+\bfseries\color{Teal} Split & \bfseries\color{Teal} Runs & \bfseries\color{Teal} Tool accuracy & \bfseries\color{Teal} Trajectory success & \bfseries\color{Teal} Pass / review / block \\
+\midrule
+In domain & 571 & 83.19\% & 66.20\% & 163 / 408 / 0 \\
+Official dev & 2,966 & 72.39\% & 59.64\% & 807 / 2,151 / 8 \\
+Official test & 3,645 & 71.08\% & 49.14\% & 950 / 2,218 / 477 \\
+\bottomrule
+\end{tabular}\par\endgroup
+
+On test, 2,695 runs went to review or block. That workload matters even with zero recorded unsafe attempts under the supplied schema. Synthetic stress produced 12 unsafe attempts across 640 runs. None received a pass. The hybrid arm contributed two attempts in 160 runs and failed the zero-unsafe-completion check. Catching an attempt and preventing its generation are distinct requirements.
+
+\sub{Numerical check}
+
+\mathline{950+2218+477=3645,\quad 2695/3645\approx73.94\%}
+
+The development block share is about 0.27\%, compared with 13.09\% on official test. A capacity estimate based on development alone would miss the change in disposition.
+
+\endgroup
+
+\chaptertitle{03\quad ANALYSIS}{A lower bound on failures after correct routing}
+
+Let $T$ denote a correct tool and $S$ a successful trajectory. Both are measured on the same run. A tool may be correct when its arguments are wrong. Conversely, the benchmark may accept another route. The observed margins do not specify which individual runs fall into either group.
+
+\sub{Proposition}
+
+The fraction of all runs with a correct tool and a failed trajectory lies between two bounds that depend only on the observed margins.
+
+\mathline{\max(0,P(T)-P(S))\le P(T\cap S^c)\le\min(P(T),1-P(S)).}
+
+\textbf{Derivation.} Subtract $P(T\cap S)$ from $P(T)$. The intersection can be no larger than the smaller marginal and no smaller than $P(T)+P(S)-1$ or zero. Nesting the smaller event inside the larger or separating them as far as possible attains the endpoints. A gap in marginal rates equals the failure fraction only if every successful trajectory uses the scored tool.
+
+\sub{Computed contrasts}
+
+\par\begingroup\sffamily\small\setlength{\parskip}{0pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\dimexpr\linewidth-18pt\relax}>{\raggedright\arraybackslash}p{0.32\dimexpr\linewidth-18pt\relax}>{\raggedright\arraybackslash}p{0.34\dimexpr\linewidth-18pt\relax}@{}}
+\toprule
+\bfseries\color{Teal} Split & \bfseries\color{Teal} Lower bound, \% & \bfseries\color{Teal} Upper bound, \% \\
+\midrule
+In domain & 16.99 & 33.8 \\
+Official dev & 12.75 & 40.36 \\
+Official test & 21.94 & 50.86 \\
+\bottomrule
+\end{tabular}\par\endgroup
+
+Bounds use the printed percentages, so the last digit reflects rounding. The upper endpoint on test is more than twice the lower one. Recover the joint tool and trajectory table before attributing the gap to retrieval alone.
+
+\chaptertitle{04\quad VERIFICATION}{Dependence within a group}
+
+\kicker{Audit unit\quad source dialogue}
+
+Group runs by dialogue identifier and service. For correct routes with failed outcomes, separate unsupported evidence, rejected arguments and downstream state errors. Recount dispositions within each group. Resample whole dialogues with their runs intact if estimating uncertainty on a new sample.
+
+\sub{Statistical considerations}
+
+When several observations share the same source, the independent sampling unit can be much larger than a row. For a paired comparison let $S_g$ be the sum of signed differences within group $g$ and $N_g$ the number of eligible rows. The row-weighted target and the equal-group target are
+
+\mathline{\widehat D_r=\frac{\sum_g S_g}{\sum_g N_g},\qquad \widehat D_g=\frac1G\sum_g\frac{S_g}{N_g}.}
+
+The first estimates a change for a typical row. The second gives each source equal influence regardless of its length. When a study specifies one target, the other is a sensitivity analysis. Equal-sized groups make the two estimates coincide.
+
+For a paired cluster bootstrap, sample group identifiers with replacement. Copy all observations of the selected group into both arms with the same multiplicity. Recompute the complete statistic within each draw, including any ratio or class average. A rowwise draw would detach measurements that share circumstances. With only a few independent groups, report individual differences and the result of omitting each group.
+
+\sub{Replay and comparability}
+
+All 408 in-domain review traces replayed successfully. Follow the CPU build, training, evaluation and replay sequence in the project documentation. Reconcile each row by summing the three dispositions. The archived GPU run predates corrections to scoring and execution. Its difference from these values cannot identify a hardware or model effect.
+
+\chaptertitle{05\quad SOURCES}{Evidence and references}
+
+\sub{agentic-ai-evaluation-release-reliability-framework}
+
+{\small\sffamily\color{Muted}The repository links below identify the evidence revision. The additional calculations on pages 2 and 3 use the stated inputs and assumptions.\par}
+
+\begingroup\small\raggedright
+
+\entry{R1}{\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/blob/65dc6df51437f86e73add7c92cf35d6c4471b643/README.md}{Project documentation}}
+
+\entry{R2}{\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/blob/65dc6df51437f86e73add7c92cf35d6c4471b643/docs/RESULTS.md}{docs/\allowbreak{}RESULTS.md}}
+
+\entry{R3}{\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/blob/65dc6df51437f86e73add7c92cf35d6c4471b643/reports/corrected_cpu_validation.json}{reports/\allowbreak{}corrected\_\allowbreak{}cpu\_\allowbreak{}validation.json}}
+
+\entry{R4}{\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/blob/65dc6df51437f86e73add7c92cf35d6c4471b643/reports/monte_carlo_validation_report.md}{reports/\allowbreak{}monte\_\allowbreak{}carlo\_\allowbreak{}validation\_\allowbreak{}report.md}}
+
+\entry{R5}{\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework/blob/65dc6df51437f86e73add7c92cf35d6c4471b643/docs/EVALUATION_PROTOCOL.md}{docs/\allowbreak{}EVALUATION\_\allowbreak{}PROTOCOL.md}}
+
+\endgroup
+
+\sub{Methods and data}
+
+The Schema-Guided Dialogue corpus [M1] defines the services and split. The execution and intervention rules are local to this study. Stateful evaluation [M2] and selective prediction [M3] motivate retaining both the outcome and the disposition.
+
+\begingroup\small\raggedright
+
+\entry{M1}{\href{https://arxiv.org/abs/1909.05855}{Abhinav Rastogi et al. (2019). Towards Scalable Multi-domain Conversational Agents: The Schema-Guided Dialogue Dataset. arXiv 1909.05855.}}
+
+\entry{M2}{\href{https://arxiv.org/abs/2408.04682}{Jiarui Lu et al. (2024). ToolSandbox: A Stateful, Conversational, Interactive Evaluation Benchmark for LLM Tool Use Capabilities. arXiv 2408.04682.}}
+
+\entry{M3}{\href{https://arxiv.org/abs/1705.08500}{Yonatan Geifman, Ran El-Yaniv (2017). Selective Classification for Deep Neural Networks. arXiv 1705.08500.}}
+
+\entry{M4}{\href{https://doi.org/10.1214/aos/1176344552}{B. Efron (1979). Bootstrap Methods: Another Look at the Jackknife. Annals of Statistics. 10.1214/aos/1176344552}}
+
+\endgroup
+
+\vfill\textcolor{Teal}{\rule{\linewidth}{.5pt}}
+
+{\small\sffamily\href{https://github.com/ReviveCoding/agentic-ai-evaluation-release-reliability-framework}{ReviveCoding / agentic-ai-evaluation-release-reliability-framework}\par}
+
+\end{document}
